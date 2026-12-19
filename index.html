@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meteor - Space Survival</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#050816;color:white;font-family:Arial,sans-serif;overflow:hidden}canvas{display:block;width:100%;height:100vh}#hud{position:absolute;top:20px;left:20px;right:20px;display:flex;justify-content:space-between;font-size:18px;font-weight:bold}#menu{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;background:rgba(5,8,22,.8);text-align:center;padding:20px}h1{font-size:clamp(40px,10vw,70px);color:#54e6ff;text-shadow:0 0 25px #00bfff;letter-spacing:5px}p{margin:15px 0;color:#c5d5ff;line-height:1.6}button{padding:14px 35px;margin-top:15px;border:none;border-radius:30px;background:linear-gradient(135deg,#00d4ff,#6655ff);color:white;font-size:18px;font-weight:bold;cursor:pointer}#mobileControls{position:absolute;bottom:25px;left:0;right:0;display:flex;justify-content:space-between;padding:0 25px;pointer-events:none}.control{width:65px;height:65px;border-radius:50%;background:#18264f99;border:2px solid #54e6ff;color:white;font-size:28px;pointer-events:auto;touch-action:none;margin:0}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div>SCORE: <span id="score">0</span></div><div>BEST: <span id="best">0</span></div></div>
+<div id="menu"><h1 id="title">METEOR</h1><p id="message">SPACE SURVIVAL<br>Dodge the meteors. Survive the galaxy.<br>Use ← → or A / D to move.</p><button id="startBtn">START GAME</button></div>
+<div id="mobileControls"><button class="control" id="left">◀</button><button class="control" id="right">▶</button></div>
+<script>
+const canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
+const scoreEl=document.getElementById("score"),bestEl=document.getElementById("best"),menu=document.getElementById("menu"),title=document.getElementById("title"),message=document.getElementById("message"),startBtn=document.getElementById("startBtn");
+let W,H,score=0,best=Number(localStorage.getItem("meteorBest"))||0,running=false,keys={},meteors=[],particles=[],stars=[],lastTime=0,spawnTimer=0;
+bestEl.textContent=best;
+const player={x:innerWidth/2,y:innerHeight-100,speed:6};
+function resize(){W=canvas.width=innerWidth;H=canvas.height=innerHeight;stars=[];for(let i=0;i<100;i++)stars.push({x:Math.random()*W,y:Math.random()*H,size:Math.random()*2,speed:Math.random()*1.5+.3});player.y=H-100;}
+addEventListener("resize",resize);resize();
+function drawPlayer(){ctx.save();ctx.translate(player.x,player.y);ctx.shadowBlur=20;ctx.shadowColor="#00d9ff";ctx.fillStyle="#54e6ff";ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(18,18);ctx.lineTo(0,10);ctx.lineTo(-18,18);ctx.closePath();ctx.fill();ctx.fillStyle="white";ctx.beginPath();ctx.moveTo(0,-10);ctx.lineTo(6,7);ctx.lineTo(-6,7);ctx.closePath();ctx.fill();ctx.fillStyle="#ff9d00";ctx.beginPath();ctx.moveTo(-6,15);ctx.lineTo(0,28+Math.random()*8);ctx.lineTo(6,15);ctx.fill();ctx.restore();}
+function createMeteor(){const radius=Math.random()*20+15;meteors.push({x:Math.random()*(W-radius*2)+radius,y:-radius,radius,speed:Math.random()*2+2+score/300,rotation:Math.random()*Math.PI,rotationSpeed:Math.random()*.04-.02,points:Array.from({length:8},()=>Math.random()*.4+.7)});}
+function drawMeteor(m){ctx.save();ctx.translate(m.x,m.y);ctx.rotate(m.rotation);ctx.shadowBlur=12;ctx.shadowColor="#ff5e35";ctx.fillStyle="#9b4b3b";ctx.strokeStyle="#ff8059";ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<m.points.length;i++){const angle=i/m.points.length*Math.PI*2,r=m.radius*m.points[i],x=Math.cos(angle)*r,y=Math.sin(angle)*r;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle="#6d3328";ctx.beginPath();ctx.arc(-m.radius*.2,-m.radius*.1,m.radius*.2,0,Math.PI*2);ctx.fill();ctx.restore();}
+function createExplosion(x,y){for(let i=0;i<25;i++)particles.push({x,y,vx:(Math.random()-.5)*8,vy:(Math.random()-.5)*8,life:40,color:Math.random()>.5?"#54e6ff":"#ff6b35"});}
+function drawParticles(){for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.life--;ctx.globalAlpha=p.life/40;ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();if(p.life<=0)particles.splice(i,1);}ctx.globalAlpha=1;}
+function drawStars(){stars.forEach(s=>{s.y+=s.speed;if(s.y>H){s.y=0;s.x=Math.random()*W;}ctx.fillStyle="white";ctx.globalAlpha=Math.random()*.5+.3;ctx.beginPath();ctx.arc(s.x,s.y,s.size,0,Math.PI*2);ctx.fill();});ctx.globalAlpha=1;}
+function collision(m){const dx=player.x-m.x,dy=player.y-m.y;return Math.sqrt(dx*dx+dy*dy)<m.radius+15;}
+function update(delta){const speed=player.speed*delta/16.67;if(keys.ArrowLeft||keys.a||keys.A)player.x-=speed;if(keys.ArrowRight||keys.d||keys.D)player.x+=speed;player.x=Math.max(25,Math.min(W-25,player.x));spawnTimer+=delta;const spawnRate=Math.max(250,900-score*2);if(spawnTimer>spawnRate){createMeteor();spawnTimer=0;}for(let i=meteors.length-1;i>=0;i--){const m=meteors[i];m.y+=m.speed*delta/16.67;m.rotation+=m.rotationSpeed;if(collision(m)){createExplosion(player.x,player.y);endGame();return;}if(m.y>H+m.radius){meteors.splice(i,1);score+=10;scoreEl.textContent=score;}}}
+function drawBackground(){const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#050816");g.addColorStop(1,"#101c3c");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);}
+function gameLoop(timestamp){if(!running)return;const delta=Math.min(timestamp-lastTime||16,40);lastTime=timestamp;drawBackground();drawStars();update(delta);if(running)drawPlayer();meteors.forEach(drawMeteor);drawParticles();if(running)requestAnimationFrame(gameLoop);}
+function startGame(){score=0;meteors=[];particles=[];spawnTimer=0;player.x=W/2;player.y=H-100;scoreEl.textContent=score;running=true;menu.style.display="none";lastTime=performance.now();requestAnimationFrame(gameLoop);}
+function endGame(){if(!running)return;running=false;if(score>best){best=score;localStorage.setItem("meteorBest",best);bestEl.textContent=best;}title.textContent="GAME OVER";title.style.color="#ff5e5e";message.innerHTML="Your Score: "+score+"<br>Best Score: "+best+"<br>Don't give up, pilot!";startBtn.textContent="PLAY AGAIN";menu.style.display="flex";}
+startBtn.addEventListener("click",()=>{title.textContent="METEOR";title.style.color="#54e6ff";message.innerHTML="SPACE SURVIVAL<br>Dodge the meteors. Survive the galaxy.<br>Use ← → or A / D to move.";startGame();});
+addEventListener("keydown",e=>{keys[e.key]=true;if(["ArrowLeft","ArrowRight"," "].includes(e.key))e.preventDefault();});addEventListener("keyup",e=>keys[e.key]=false);
+function setupButton(id,key){const btn=document.getElementById(id);btn.addEventListener("touchstart",e=>{e.preventDefault();keys[key]=true;},{passive:false});btn.addEventListener("touchend",e=>{e.preventDefault();keys[key]=false;},{passive:false});btn.addEventListener("touchcancel",()=>keys[key]=false);btn.addEventListener("mousedown",()=>keys[key]=true);btn.addEventListener("mouseup",()=>keys[key]=false);btn.addEventListener("mouseleave",()=>keys[key]=false);}
+setupButton("left","ArrowLeft");setupButton("right","ArrowRight");drawBackground();drawStars();
+</script>
+</body>
+</html>
